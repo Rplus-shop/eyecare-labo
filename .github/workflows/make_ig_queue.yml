@@ -4,8 +4,6 @@ name: Instagramの投稿案を作る
 # 置いたら #96-i_kachitto に5枚をお知らせする。投稿は post_ig_queue.yml が木曜9時に行う。
 # 定期実行は、リポジトリの変数 IG_AUTOPOST が on のときだけ動く（藤さん・伊東さんと切り替え日を決めてから on にする）。
 on:
-  push:  # 一時：試験用。マージ前に外す
-    branches: [second/ig-autopost]
   schedule:
     - cron: '0 3 * * 2'  # 毎週火曜 12:00 JST（GBPの案は火曜9時に置かれる）
   workflow_dispatch:

@@ -66,7 +66,7 @@ SLIDE4_MESSAGE = ["眼まわりや首・肩にアプローチする", "「眼の
 # よつめちゃんを置く候補（1080×1350 の座標。左上と高さ）。上から順に試す
 MASCOT_SPOTS = {
     "check":    [(735, 470, 320), (60, 470, 300), (790, 1000, 240)],
-    "message":  [(735, 460, 320), (60, 460, 300), (800, 300, 220)],
+    "message":  [(735, 460, 320), (60, 460, 300)],  # 見出しの横は文字に近いので候補にしない（12/8 試験で見出しに接した）
     "numbered": [(790, 970, 245), (60, 1000, 240), (735, 470, 300)],
 }
 
@@ -122,6 +122,11 @@ PLAN_PROMPT = """あなたはアイケアLaBo四ツ谷店（眼の整体のサ�
 # キャプションの本文
 - 下の「いまのキャプションの例」と同じ書き方（絵文字を各段落に1つ程度・です/ます・最後に「プロフィールから」へ誘導）
 - 300〜450字。最後の注意書きとハッシュタグはこちらで足すので書かない
+
+# 日本語の質
+- 各枚の文は、上から続けて読んで自然な日本語になること。囲みの本文2行は、続けて読むと1つの文になる
+- 助詞の重なり（「〜を〜を」「〜が〜が」）や、体言止めで意味が切れる文を作らない
+- 見出しと囲みで同じ言葉をくり返さない
 
 # 絵の場面
 各枚に scene を英語で1〜2文。日本人の女性（20〜40代・茶色の髪・青いカーディガン）が出てくる、柔らかい水彩風のイラストの場面。
@@ -200,12 +205,25 @@ def plan_problems(plan: dict) -> list[str]:
     return out
 
 
+REVIEW_PROMPT = """次はInstagramの画像に入れる文です。日本語として不自然な行（助詞の重なり・意味が通らない・文が途中で切れている・
+囲みの本文2行を続けて読むと1つの文にならない）を指摘してください。問題が無ければ空の配列。
+{{"problems":["2枚目の囲み「…」：理由"]}} のJSONだけを返す。
+
+{plan}"""
+
+
+def review(plan: dict) -> list[str]:
+    texts = [{k: s.get(k) for k in ("headline", "items", "lead", "message") if s.get(k)} for s in plan["slides"]]
+    ans = ask_claude(REVIEW_PROMPT.format(plan=json.dumps(texts, ensure_ascii=False, indent=1)), max_tokens=8000)
+    return parse_json(ans).get("problems", [])
+
+
 def write_plan(item: dict, day: date) -> dict:
     prompt = PLAN_PROMPT.format(day=day.isoformat(), examples=CAPTION_EXAMPLE, title=item["title"], body=item["body"])
     last = []
     for _ in range(TRIES):
         plan = parse_json(ask_claude(prompt))
-        last = plan_problems(plan)
+        last = plan_problems(plan) or review(plan)
         if not last:
             plan["slides"][3]["lead"] = SLIDE4_LEAD
             plan["slides"][3]["message"] = SLIDE4_MESSAGE
@@ -326,7 +344,7 @@ def choose_spot(base: Image.Image, layout: str) -> tuple[int, int, int] | None:
     ans = ask_claude([
         b64(marked),
         {"type": "text", "text": "赤い枠（番号つき）のうち、中に文字・文字の囲み・人物の顔や手が一切入っていない枠の番号を、"
-                                 "条件を満たすものだけ小さい順に JSON で返してください。例：{\"ok\":[1,3]}。ほかの文は書かない"},
+                                 "枠の外側20ピクセル以内にも文字や文字の囲みが無いものだけを、小さい順に JSON で返してください。例：{\"ok\":[1,3]}。ほかの文は書かない"},
     ], max_tokens=4000)
     ok = parse_json(ans).get("ok", [])
     for i in ok:
@@ -355,7 +373,7 @@ def check(final: Image.Image, expect: list[str]) -> list[str]:
         b64(final),
         {"type": "text", "text": "このInstagram画像に書かれている日本語の文字を、見えるとおりに1行ずつすべて書き出してください。"
                                  "推測で直さず、崩れた字や読めない字は「■」にしてください。"
-                                 "あわせて、キャラクター（クローバーの頭の白いキャラクター）が文字や文字の囲みに重なっているかを答えてください。"
+                                 "あわせて、キャラクター（クローバーの頭の白いキャラクター）が文字や文字の囲みに重なっている、または接している（すき間が無い）かを答えてください。"
                                  '次のJSONだけを返す：{"lines":["…"],"garbled":true/false,"mascot_over_text":true/false}'},
     ])
     res = parse_json(ans)
