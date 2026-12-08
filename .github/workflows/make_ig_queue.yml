@@ -1,0 +1,115 @@
+name: Instagramの投稿案を作る
+
+# 投稿日（木曜）の前日のGBPの案から、5枚のカルーセルとキャプションを作り、ig-queue ブランチに置く。
+# 置いたら #96-i_kachitto に5枚をお知らせする。投稿は post_ig_queue.yml が木曜9時に行う。
+# 定期実行は、リポジトリの変数 IG_AUTOPOST が on のときだけ動く（藤さん・伊東さんと切り替え日を決めてから on にする）。
+on:
+  schedule:
+    - cron: '0 3 * * 2'  # 毎週火曜 12:00 JST（GBPの案は火曜9時に置かれる）
+  workflow_dispatch:
+    inputs:
+      date:
+        description: '投稿日（YYYY-MM-DD）。空なら次の木曜'
+        default: ''
+        type: string
+      push:
+        description: 'ig-queue に置く（外すと作った画像を Artifacts に出すだけ）'
+        default: false
+        type: boolean
+      notify:
+        description: '置いたあと #96-i_kachitto にお知らせする'
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ig-queue
+  cancel-in-progress: false
+
+jobs:
+  make:
+    if: github.event_name != 'schedule' || vars.IG_AUTOPOST == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: GBPの案を取り出す
+        uses: actions/checkout@v4
+        with:
+          ref: gbp-queue
+          path: gbp
+
+      - name: Instagramの案を取り出す
+        uses: actions/checkout@v4
+        with:
+          ref: ig-queue
+          path: queue
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - run: pip install anthropic openai pillow requests
+
+      - name: 投稿日を決める
+        id: day
+        env:
+          IN_DATE: ${{ inputs.date }}
+        run: |
+          if [ -n "$IN_DATE" ]; then D="$IN_DATE"; else D=$(TZ=Asia/Tokyo date -d 'next thursday' +%F); fi
+          echo "date=$D" >> "$GITHUB_OUTPUT"
+          echo "投稿日：$D"
+
+      - name: 案を作る
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          SLACK_TOKEN: ${{ secrets.SLACK_TOKEN }}
+          SLACK_CHANNEL: ${{ secrets.SLACK_CHANNEL }}
+          EVENT: ${{ github.event_name }}
+          IN_PUSH: ${{ inputs.push }}
+          IN_NOTIFY: ${{ inputs.notify }}
+          D: ${{ steps.day.outputs.date }}
+        run: |
+          ARGS=(--gbp gbp --queue queue --date "$D")
+          if [ "$EVENT" = "schedule" ] || [ "$IN_NOTIFY" = "true" ]; then ARGS+=(--notify); fi
+          if [ "$EVENT" != "schedule" ] && [ "$IN_PUSH" != "true" ]; then ARGS+=(--out out); fi
+          python tools/ig_make.py "${ARGS[@]}"
+
+      - name: 作った画像を残す（置かないとき）
+        if: always() && github.event_name != 'schedule' && inputs.push != true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ig-${{ steps.day.outputs.date }}
+          path: out/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: ig-queue に置く
+        if: github.event_name == 'schedule' || inputs.push == true
+        working-directory: queue
+        env:
+          D: ${{ steps.day.outputs.date }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet && { echo "置くものがありません"; exit 0; }
+          git commit -q -m "Instagramの投稿案を追加（$D）"
+          git push -q origin ig-queue
+
+      - name: お知らせする
+        if: github.event_name == 'schedule' || (inputs.push == true && inputs.notify == true)
+        env:
+          SLACK_TOKEN: ${{ secrets.SLACK_TOKEN }}
+          SLACK_CHANNEL: ${{ secrets.SLACK_CHANNEL }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          D: ${{ steps.day.outputs.date }}
+        run: |
+          [ -f "queue/$D/caption.txt" ] || { echo "$D の案がありません"; exit 0; }
+          sleep 20  # raw.githubusercontent.com に反映されるのを待つ
+          python tools/ig_make.py --gbp gbp --queue queue --preview "$D"

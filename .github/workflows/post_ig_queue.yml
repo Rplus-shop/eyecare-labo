@@ -1,0 +1,71 @@
+name: Instagramへ投稿する
+
+# ig-queue ブランチに置いたその日の案を、木曜9時にカルーセルで投稿する。
+# 定期実行は、リポジトリの変数 IG_AUTOPOST が on のときだけ動く。
+# 止めたい日は、投稿日の前に ig-queue の <日付>/skip を置くか、<日付> のフォルダを消す。
+on:
+  schedule:
+    - cron: '0 0 * * 4'  # 毎週木曜 9:00 JST
+  workflow_dispatch:
+    inputs:
+      date:
+        description: '投稿日（YYYY-MM-DD）。空なら今日'
+        default: ''
+        type: string
+      live:
+        description: '本番の投稿をする（外すと画像の取り込みまでで止める）'
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ig-queue
+  cancel-in-progress: false
+
+jobs:
+  post:
+    if: github.event_name != 'schedule' || vars.IG_AUTOPOST == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instagramの案を取り出す
+        uses: actions/checkout@v4
+        with:
+          ref: ig-queue
+          path: queue
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - run: pip install requests
+
+      - name: 投稿する
+        env:
+          INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+          INSTAGRAM_USER_ID: ${{ secrets.INSTAGRAM_USER_ID }}
+          SLACK_TOKEN: ${{ secrets.SLACK_TOKEN }}
+          SLACK_CHANNEL: ${{ secrets.SLACK_CHANNEL }}
+          IN_DATE: ${{ inputs.date }}
+          IN_LIVE: ${{ inputs.live }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          ARGS=(--queue queue)
+          if [ -n "$IN_DATE" ]; then ARGS+=(--date "$IN_DATE"); fi
+          if [ "$EVENT" = "schedule" ] || [ "$IN_LIVE" = "true" ]; then ARGS+=(--live); fi
+          python tools/ig_post.py "${ARGS[@]}"
+
+      - name: 投稿の記録を残す
+        if: always()
+        working-directory: queue
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet && exit 0
+          git commit -q -m "Instagramの投稿の記録"
+          git push -q origin ig-queue
