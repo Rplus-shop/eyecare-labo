@@ -117,7 +117,8 @@ PLAN_PROMPT = """あなたはアイケアLaBo四ツ谷店（眼の整体のサ�
 1枚目 layout="check"：読む人が「あるある」と思う場面。見出し2行（各13字以内・1行目は季節や場面、2行目は問いかけ）と、チェック項目3つ（各13字以内）
 2枚目 layout="message"：仕組みの説明。見出し2行（各15字以内）と、囲みの前置き1行（12字以内）と、囲みの本文2行（各13字以内）
 3枚目 layout="numbered"：すぐできること3つ。見出し2行（各13字以内）と、番号つきの項目3つ（各2行・各行8字以内）
-4枚目 layout="message"：お店の紹介。見出し2行（各12字以内）だけを書く。囲みの文はこちらで入れる
+4枚目 layout="message"：お店の紹介。見出し2行（各12字以内）だけを書く。囲みの文（「アイケアLaBo四ツ谷店では、」「眼まわりや首・肩にアプローチする」「「眼の整体」をご用意しています」）はこちらで入れる。
+  見出しは、読む人の眼をいたわる呼びかけにする。店名・施術の名前・アクセスは見出しに入れない（囲みと重なるため）。2行で1つの句になること。例：「がんばり続ける眼に、」「ケアの時間を」／「忙しい12月の」「眼にひと休みを」
 
 # キャプションの本文
 - 下の「いまのキャプションの例」と同じ書き方（絵文字を各段落に1つ程度・です/ます・最後に「プロフィールから」へ誘導）
@@ -221,9 +222,10 @@ def review(plan: dict) -> list[str]:
 def write_plan(item: dict, day: date) -> dict:
     prompt = PLAN_PROMPT.format(day=day.isoformat(), examples=CAPTION_EXAMPLE, title=item["title"], body=item["body"])
     last = []
-    for _ in range(TRIES):
+    for attempt in range(1, TRIES + 2):  # 文は描くより安いので、1回多く試す
         plan = parse_json(ask_claude(prompt))
         last = plan_problems(plan) or review(plan)
+        print(f"  文：{attempt}回目" + ("（通過）" if not last else "：" + "／".join(last)))
         if not last:
             plan["slides"][3]["lead"] = SLIDE4_LEAD
             plan["slides"][3]["message"] = SLIDE4_MESSAGE
