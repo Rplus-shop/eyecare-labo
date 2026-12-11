@@ -1,0 +1,78 @@
+{
+ "date": "2026-12-17",
+ "source": {
+  "date": "2026-12-16",
+  "stem": "202611_朝から頭が重い、枕だけのせいかも",
+  "title": "朝から頭が重い、枕だけのせいかも"
+ },
+ "slides": [
+  {
+   "layout": "check",
+   "headline": [
+    "12月の朝、",
+    "頭が重くないですか？"
+   ],
+   "items": [
+    "朝起きると頭が重い",
+    "首の付け根がこわばる",
+    "枕のせいかもと思う"
+   ],
+   "scene": "A soft watercolor illustration of a Japanese woman in her 20s-40s with brown hair, wearing a blue cardigan, sitting up in bed on a winter morning and touching the back of her neck, soft winter light coming through the window."
+  },
+  {
+   "layout": "message",
+   "headline": [
+    "首や肩のこわばりは",
+    "画面の見方のせいかも"
+   ],
+   "lead": "見つめている間は",
+   "message": [
+    "毛様体筋が",
+    "働き続けています"
+   ],
+   "scene": "A soft watercolor illustration of the same Japanese woman in a blue cardigan sitting at a desk in winter clothing, leaning slightly forward toward a computer screen in a softly lit room."
+  },
+  {
+   "layout": "numbered",
+   "headline": [
+    "毎日できること",
+    "3つのポイント"
+   ],
+   "items": [
+    [
+     "画面の高さを",
+     "目線に近づける"
+    ],
+    [
+     "スマホは顔の",
+     "高さまで上げる"
+    ],
+    [
+     "枕を見直し",
+     "楽な姿勢で休む"
+    ]
+   ],
+   "scene": "A soft watercolor illustration of the same Japanese woman relaxing at home in winter, holding her phone up at face height near a window with a pillow resting on a nearby sofa."
+  },
+  {
+   "layout": "message",
+   "headline": [
+    "今日もがんばる",
+    "眼に、ひと休みを"
+   ],
+   "scene": "A soft watercolor illustration of the same Japanese woman in a blue cardigan reclining comfortably in a salon chair with her eyes gently closed, a calm winter atmosphere in a cozy treatment room.",
+   "lead": "アイケアLaBo四ツ谷店では、",
+   "message": [
+    "眼まわりや首・肩にアプローチする",
+    "「眼の整体」をご用意しています"
+   ]
+  }
+ ],
+ "tries": [
+  1,
+  1,
+  1,
+  1
+ ],
+ "made_at": "2026-12-08T09:58:39+09:00"
+}
