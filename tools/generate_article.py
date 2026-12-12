@@ -6,7 +6,7 @@ Usage:
     python tools/generate_article.py
 
 フロー:
-    1. NotionDBからステータス「ネタストック」の記事を並び順1位で取得
+    1. NotionDBからステータス「ネタストック」の記事を、最後に更新された順に取得
     2. CLAUDE.md・references/を参照してClaude APIで記事生成
     3. articles/フォルダにMarkdownで保存
     4. Notionページに記事本文を貼り付け
@@ -86,7 +86,7 @@ def fresh_since(days: int) -> str:
 
 
 def fetch_next_stocks(n: int = 10) -> list:
-    """ネタストックを並び順の昇順でn件取得する"""
+    """ネタストックを、最後に更新された順（新しいものから）でn件取得する"""
     resp = requests.post(
         f"{NOTION_API_BASE}/databases/{DATABASE_ID}/query",
         headers=notion_headers(),
@@ -99,7 +99,11 @@ def fetch_next_stocks(n: int = 10) -> list:
                     {"timestamp": "created_time", "created_time": {"on_or_after": fresh_since(STOCK_FRESH_DAYS)}},
                 ]
             },
-            "sorts": [{"timestamp": "created_time", "direction": "ascending"}],
+            # 新しく作ったネタと、requeue_broken() で作り直しに戻したネタから使う。
+            # 古い順に取っていたときは、前の月に作ったネタが先に記事になり、季節が1か月ずれた
+            # （2026-11-20 の便で、10月に作った紅葉狩り・運動会のネタが使われた）。
+            # 使われずに残ったネタは、STOCK_FRESH_DAYS を過ぎると対象から外れる
+            "sorts": [{"timestamp": "last_edited_time", "direction": "descending"}],
             "page_size": n,
         },
         timeout=10,
