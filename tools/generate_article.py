@@ -400,7 +400,7 @@ def main():
         raw_output = generate_article_with_claude(system_blocks, meta)
         cleaned = clean_output(raw_output)
         if not is_valid_article(cleaned):
-            # 保存もNotionの更新もしない。ネタストックのまま残り、次の便で作り直す
+            # 保存もNotionの更新もしない。ネタストックのまま残る（次の便ではその便で作ったネタが先に使われるため、作り直されないこともある）
             print(f"  [注意] 記事の形が崩れていたので保存しません（出力 {len(raw_output)}字）")
             skipped.append(meta["title"])
             continue
