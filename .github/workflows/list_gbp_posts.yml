@@ -1,0 +1,64 @@
+name: GBPの投稿の一覧を書き出す
+
+# GBPに出ている投稿の一覧を API で読み、gbp-posts ブランチの gbp-posts.json に書く。
+# 毎週月曜の投稿案づくりが、題材の重なりを避けるために読む（読むだけ。投稿・編集・削除はしない）。
+# GitHub の定期実行は数時間遅れることがあるため、毎日動かす。中身が変わらなければコミットしない。
+on:
+  schedule:
+    - cron: '0 15 * * *'  # 毎日 0:00 JST
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: list-gbp-posts
+  cancel-in-progress: true
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: リポジトリをチェックアウト
+        uses: actions/checkout@v4
+
+      - name: Python をセットアップ
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - run: pip install requests
+
+      - name: 一覧を読む
+        env:
+          GBP_CLIENT_ID: ${{ secrets.GBP_CLIENT_ID }}
+          GBP_CLIENT_SECRET: ${{ secrets.GBP_CLIENT_SECRET }}
+          GBP_REFRESH_TOKEN: ${{ secrets.GBP_REFRESH_TOKEN }}
+          GBP_ACCOUNT_ID: ${{ secrets.GBP_ACCOUNT_ID }}
+          GBP_LOCATION_ID: ${{ secrets.GBP_LOCATION_ID }}
+        run: python tools/list_gbp_posts.py --out "$RUNNER_TEMP/gbp-posts.json"
+
+      - name: gbp-posts ブランチに書く
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin gbp-posts >/dev/null; then
+            git fetch -q origin gbp-posts
+            git switch -q -c gbp-posts origin/gbp-posts
+          else
+            git switch -q --orphan gbp-posts
+            git rm -rq --cached . >/dev/null 2>&1 || true
+            git clean -fdq
+          fi
+          old=$(test -f gbp-posts.json && python -c "import json;print(json.dumps(json.load(open('gbp-posts.json'))['posts']))" || echo "")
+          new=$(python -c "import json;print(json.dumps(json.load(open('$RUNNER_TEMP/gbp-posts.json'))['posts']))")
+          cp "$RUNNER_TEMP/gbp-posts.json" gbp-posts.json
+          # 一覧が変わっていなくても、読めた日時（generated_at）は週1回は残す
+          if [ "$old" = "$new" ] && [ "$(date -u +%u)" != "7" ]; then
+            echo "一覧に変わりがないため、コミットしません"
+            exit 0
+          fi
+          git add gbp-posts.json
+          git commit -qm "GBPの投稿の一覧 $(date -u -d '+9 hours' +%Y-%m-%d)"
+          git push -q origin gbp-posts
