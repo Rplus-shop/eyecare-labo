@@ -50,6 +50,7 @@ W, H = 1080, 1350
 CLAUDE_MODEL = "claude-sonnet-5"
 IMAGE_MODEL = "gpt-image-2"
 TRIES = 3
+REJECTED = Path("rejected")
 REPO = os.environ.get("GITHUB_REPOSITORY", "Rplus-shop/eyecare-labo")
 
 # GBPと同じ禁止語（Mac側の gbp-batch-check.py と合わせる）
@@ -67,7 +68,8 @@ SLIDE4_MESSAGE = ["眼まわりや首・肩にアプローチする", "「眼の
 MASCOT_SPOTS = {
     "check":    [(735, 470, 320), (60, 470, 300), (790, 1000, 240)],
     "message":  [(735, 460, 320), (60, 460, 300)],  # 見出しの横は文字に近いので候補にしない（12/8 試験で見出しに接した）
-    "numbered": [(790, 970, 245), (60, 1000, 240), (735, 470, 300)],
+    # 右下は「続きを見る→」と3つ目の項目、右上は項目の囲みに必ずかかるので候補にしない（12/22 に3回続けて止まった）
+    "numbered": [(60, 1000, 240), (50, 1050, 200), (300, 1050, 200)],
 }
 
 claude = anthropic.Anthropic()
@@ -252,7 +254,9 @@ keep the RIGHT third of the illustration band simple (plain wall/window/plant on
 Below the illustration: one large rounded light-blue box. Inside it, a small white pill label with the lead text, then the main message in 2 large bold lines.""",
     "numbered": """Layout: headline (2 lines) at top. Below it, the illustration on the LEFT half (the woman), and on the RIGHT half three stacked
 rounded boxes, each with a navy circle number (1, 2, 3) and two short lines of text.
-Keep the area at the bottom-right below the third box empty (plain background), because a mascot will be added there later.""",
+The illustration ends at about 85% of the canvas height. Keep the BOTTOM-LEFT corner of the illustration (the lower quarter of the left half) simple:
+only plain blanket, floor or background, with no face, no hands and no text, because a mascot will be added there later.
+All three boxes must stay entirely inside the right half.""",
 }
 
 
@@ -275,6 +279,11 @@ def slide_text(s: dict) -> tuple[str, list[str]]:
     return "\n".join(lines), expect + ["続きを見る"]
 
 
+def out_of_credits(e: Exception) -> bool:
+    text = str(e)
+    return "no credits remaining" in text or "insufficient_quota" in text
+
+
 def draw(s: dict, note: str = "") -> Image.Image:
     text, _ = slide_text(s)
     prompt = f"{STYLE}\n\n{LAYOUT_TEXT[s['layout']]}\n\nText (exact):\n{text}\n\nIllustration scene: {s['scene']}"
@@ -286,6 +295,9 @@ def draw(s: dict, note: str = "") -> Image.Image:
             r = openai_client.images.edit(model=IMAGE_MODEL, image=refs, prompt=prompt, size="1088x1360", quality="high", n=1)
             im = Image.open(io.BytesIO(base64.b64decode(r.data[0].b64_json))).convert("RGB")
         except Exception as e:  # noqa: BLE001  4:5 の大きさが通らないときは縦長で描いて上下を切る
+            if out_of_credits(e):  # 大きさを変えても描けない。何をすればよいかを知らせて止める
+                raise RuntimeError("画像を作るOpenAIの残高がありません。クレジットを追加すると、作り直せます\n"
+                                   "https://platform.openai.com/settings/organization/billing/") from e
             print(f"    1088x1360 が通らないため 1024x1536 で描きます（{type(e).__name__}: {str(e)[:120]}）")
             for f in refs:
                 f.seek(0)
@@ -332,8 +344,8 @@ def b64(im: Image.Image) -> dict:
     return {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": base64.b64encode(buf.getvalue()).decode()}}
 
 
-def choose_spot(base: Image.Image, layout: str) -> tuple[int, int, int] | None:
-    """候補の枠を描いた画像を Claude に見せ、文字・人の顔や手にかからない枠を選ばせる"""
+def choose_spots(base: Image.Image, layout: str) -> list[tuple[int, int, int]]:
+    """候補の枠を描いた画像を Claude に見せ、文字・人の顔や手にかからない枠をすべて選ばせる（上から順に試す）"""
     marked = base.copy()
     d = ImageDraw.Draw(marked)
     try:
@@ -349,10 +361,7 @@ def choose_spot(base: Image.Image, layout: str) -> tuple[int, int, int] | None:
                                  "枠の外側20ピクセル以内にも文字や文字の囲みが無いものだけを、小さい順に JSON で返してください。例：{\"ok\":[1,3]}。ほかの文は書かない"},
     ], max_tokens=4000)
     ok = parse_json(ans).get("ok", [])
-    for i in ok:
-        if 1 <= i <= len(MASCOT_SPOTS[layout]):
-            return MASCOT_SPOTS[layout][i - 1]
-    return None
+    return [MASCOT_SPOTS[layout][i - 1] for i in sorted(set(ok)) if 1 <= i <= len(MASCOT_SPOTS[layout])]
 
 
 def put_mascot(base: Image.Image, spot: tuple[int, int, int]) -> Image.Image:
@@ -384,8 +393,17 @@ def check(final: Image.Image, expect: list[str]) -> list[str]:
     if res.get("garbled") or "■" in "".join(res.get("lines", [])):
         out.append("崩れた字があります")
     if res.get("mascot_over_text"):
-        out.append("よつめちゃんが文字に重なっています")
+        out.append(MASCOT_OVER)
     return out
+
+
+MASCOT_OVER = "よつめちゃんが文字に重なっています"
+
+
+def keep_rejected(im: Image.Image, name: str) -> None:
+    """確認を通らなかった絵を残す（止まったあとに Artifacts で見る）"""
+    REJECTED.mkdir(exist_ok=True)
+    im.save(REJECTED / f"{name}.jpg", "JPEG", quality=85)
 
 
 def make_slide(s: dict, n: int) -> tuple[Image.Image, int]:
@@ -394,17 +412,22 @@ def make_slide(s: dict, n: int) -> tuple[Image.Image, int]:
     for attempt in range(1, TRIES + 1):
         print(f"  {n}枚目：{attempt}回目を描きます")
         base = draw(s, note)
-        spot = choose_spot(base, s["layout"])
-        if spot is None:
+        spots = choose_spots(base, s["layout"])
+        if not spots:
             note = "the area reserved for the mascot was not left empty"
             print("    よつめちゃんを置ける場所がありません")
+            keep_rejected(base, f"{n}-{attempt}-base")
             continue
-        final = put_mascot(base, spot)
-        problems = check(final, expect)
-        if not problems:
-            return final, attempt
-        note = "; ".join(problems)
-        print("    " + "／".join(problems))
+        for k, spot in enumerate(spots, 1):
+            final = put_mascot(base, spot)
+            problems = check(final, expect)
+            if not problems:
+                return final, attempt
+            note = "; ".join(problems)
+            print(f"    場所{spot}：" + "／".join(problems))
+            keep_rejected(final, f"{n}-{attempt}-spot{k}")
+            if problems != [MASCOT_OVER]:
+                break  # 文字のほうが崩れているので、場所を変えても通らない。描き直す
     raise RuntimeError(f"{n}枚目が{TRIES}回描いても確認を通りませんでした（{note}）")
 
 
