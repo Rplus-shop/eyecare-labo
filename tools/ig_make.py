@@ -48,6 +48,7 @@ ROOT = Path(__file__).resolve().parent.parent
 REF = ROOT / "references" / "ig"
 W, H = 1080, 1350
 CLAUDE_MODEL = "claude-sonnet-5"
+CLAUDE_MAX_TOKENS = 64000
 IMAGE_MODEL = "gpt-image-2"
 TRIES = 3
 REJECTED = Path("rejected")
@@ -173,11 +174,17 @@ LIMITS = {
 }
 
 
-def ask_claude(content, max_tokens: int = 16000) -> str:
-    resp = claude.messages.create(
-        model=CLAUDE_MODEL, max_tokens=max_tokens, messages=[{"role": "user", "content": content}]
-    )
-    return "".join(b.text for b in resp.content if b.type == "text").strip()
+def ask_claude(content) -> str:
+    """Claude に聞く。max_tokens は考える分も含む上限なので、考える途中で切れないよう大きめに取る"""
+    with claude.messages.stream(
+        model=CLAUDE_MODEL, max_tokens=CLAUDE_MAX_TOKENS, messages=[{"role": "user", "content": content}]
+    ) as stream:
+        resp = stream.get_final_message()
+    print(f"    Claudeの出力：{resp.usage.output_tokens}トークン（{resp.stop_reason}）")
+    text = "".join(b.text for b in resp.content if b.type == "text").strip()
+    if resp.stop_reason != "end_turn" or not text:
+        raise ValueError(f"Claudeの返答が途中で終わりました（stop_reason={resp.stop_reason}・出力{resp.usage.output_tokens}トークン）")
+    return text
 
 
 def parse_json(text: str):
@@ -185,6 +192,15 @@ def parse_json(text: str):
     if not m:
         raise ValueError(f"JSONが返ってきませんでした：{text[:200]}")
     return json.loads(m.group(0))
+
+
+def ask_json(content):
+    """JSON で答えさせる。返答が途中で切れた・JSON でないときは、1回だけ聞き直す"""
+    try:
+        return parse_json(ask_claude(content))
+    except ValueError as e:  # json.JSONDecodeError も ValueError
+        print(f"  聞き直します：{e}")
+        return parse_json(ask_claude(content))
 
 
 def plan_problems(plan: dict) -> list[str]:
@@ -217,15 +233,14 @@ REVIEW_PROMPT = """次はInstagramの画像に入れる文です。日本語と�
 
 def review(plan: dict) -> list[str]:
     texts = [{k: s.get(k) for k in ("headline", "items", "lead", "message") if s.get(k)} for s in plan["slides"]]
-    ans = ask_claude(REVIEW_PROMPT.format(plan=json.dumps(texts, ensure_ascii=False, indent=1)), max_tokens=8000)
-    return parse_json(ans).get("problems", [])
+    return ask_json(REVIEW_PROMPT.format(plan=json.dumps(texts, ensure_ascii=False, indent=1))).get("problems", [])
 
 
 def write_plan(item: dict, day: date) -> dict:
     prompt = PLAN_PROMPT.format(day=day.isoformat(), examples=CAPTION_EXAMPLE, title=item["title"], body=item["body"])
     last = []
     for attempt in range(1, TRIES + 2):  # 文は描くより安いので、1回多く試す
-        plan = parse_json(ask_claude(prompt))
+        plan = ask_json(prompt)
         last = plan_problems(plan) or review(plan)
         print(f"  文：{attempt}回目" + ("（通過）" if not last else "：" + "／".join(last)))
         if not last:
@@ -355,12 +370,12 @@ def choose_spots(base: Image.Image, layout: str) -> list[tuple[int, int, int]]:
     for i, (x, y, w, h) in enumerate(spots_of(layout), 1):
         d.rectangle((x, y, x + w, y + h), outline=(255, 0, 0), width=6)
         d.text((x + 12, y + 8), str(i), fill=(255, 0, 0), font=font)
-    ans = ask_claude([
+    ans = ask_json([
         b64(marked),
         {"type": "text", "text": "赤い枠（番号つき）のうち、中に文字・文字の囲み・人物の顔や手が一切入っていない枠の番号を、"
                                  "枠の外側20ピクセル以内にも文字や文字の囲みが無いものだけを、小さい順に JSON で返してください。例：{\"ok\":[1,3]}。ほかの文は書かない"},
-    ], max_tokens=4000)
-    ok = parse_json(ans).get("ok", [])
+    ])
+    ok = ans.get("ok", [])
     return [MASCOT_SPOTS[layout][i - 1] for i in sorted(set(ok)) if 1 <= i <= len(MASCOT_SPOTS[layout])]
 
 
@@ -380,14 +395,13 @@ def norm(s: str) -> str:
 
 
 def check(final: Image.Image, expect: list[str]) -> list[str]:
-    ans = ask_claude([
+    res = ask_json([
         b64(final),
         {"type": "text", "text": "このInstagram画像に書かれている日本語の文字を、見えるとおりに1行ずつすべて書き出してください。"
                                  "推測で直さず、崩れた字や読めない字は「■」にしてください。"
                                  "あわせて、キャラクター（クローバーの頭の白いキャラクター）が文字や文字の囲みに重なっている、または接している（すき間が無い）かを答えてください。"
                                  '次のJSONだけを返す：{"lines":["…"],"garbled":true/false,"mascot_over_text":true/false}'},
     ])
-    res = parse_json(ans)
     got = norm("".join(res.get("lines", [])))
     out = [f"「{t}」が見つかりません" for t in expect if norm(t) not in got]
     if res.get("garbled") or "■" in "".join(res.get("lines", [])):
