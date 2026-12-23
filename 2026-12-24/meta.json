@@ -1,0 +1,79 @@
+{
+ "date": "2026-12-24",
+ "source": {
+  "date": "2026-12-23",
+  "stem": "202611_老眼鏡が合わない、それ頭痛の原因かも",
+  "title": "老眼鏡をかけても、夕方に頭が重い"
+ },
+ "slides": [
+  {
+   "layout": "check",
+   "headline": [
+    "老眼鏡をかけても、",
+    "夕方に頭が重い？"
+   ],
+   "items": [
+    "細かい文字をよく読む",
+    "夕方、眼の奥が張る",
+    "首や肩まで張ってくる"
+   ],
+   "scene": "The Japanese woman, with brown hair and a blue cardigan, sits at a table by a window at winter dusk, reading glasses on, an open newspaper in front of her, lightly touching her temple with a slightly tired expression."
+  },
+  {
+   "layout": "message",
+   "headline": [
+    "老眼鏡があっても、",
+    "眼は休めていないかも"
+   ],
+   "lead": "近くを見ている間は",
+   "message": [
+    "ピント調節の毛様体筋が",
+    "働き続けています"
+   ],
+   "scene": "The same Japanese woman in a blue cardigan, wearing reading glasses, leans slightly forward over a book at a desk with a warm lamp, a quiet winter evening."
+  },
+  {
+   "layout": "numbered",
+   "headline": [
+    "今日からできる",
+    "3つの習慣"
+   ],
+   "items": [
+    [
+     "手元を",
+     "明るくする"
+    ],
+    [
+     "ときどき",
+     "遠くを見る"
+    ],
+    [
+     "老眼鏡の度数を",
+     "確かめる"
+    ]
+   ],
+   "scene": "The same Japanese woman in a blue cardigan has lowered her book onto her lap and looks out of a window into the distance on a clear winter day, a lit desk lamp beside her."
+  },
+  {
+   "layout": "message",
+   "headline": [
+    "一年がんばった眼に、",
+    "いたわる時間を"
+   ],
+   "scene": "The same Japanese woman in a blue cardigan reclines comfortably in a salon chair with her eyes gently closed, a calm winter atmosphere in a cozy treatment room.",
+   "lead": "アイケアLaBo四ツ谷店では、",
+   "message": [
+    "眼まわりや首・肩にアプローチする",
+    "「眼の整体」をご用意しています"
+   ]
+  }
+ ],
+ "tries": [
+  2,
+  2,
+  1,
+  1
+ ],
+ "made_by": "codex image_gen（OpenAI APIの残高切れのため手元で作成）",
+ "made_at": "2026-12-24T04:35:02+09:00"
+}
