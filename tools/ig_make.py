@@ -279,6 +279,11 @@ def slide_text(s: dict) -> tuple[str, list[str]]:
     return "\n".join(lines), expect + ["続きを見る"]
 
 
+def out_of_credits(e: Exception) -> bool:
+    text = str(e)
+    return "no credits remaining" in text or "insufficient_quota" in text
+
+
 def draw(s: dict, note: str = "") -> Image.Image:
     text, _ = slide_text(s)
     prompt = f"{STYLE}\n\n{LAYOUT_TEXT[s['layout']]}\n\nText (exact):\n{text}\n\nIllustration scene: {s['scene']}"
@@ -290,6 +295,9 @@ def draw(s: dict, note: str = "") -> Image.Image:
             r = openai_client.images.edit(model=IMAGE_MODEL, image=refs, prompt=prompt, size="1088x1360", quality="high", n=1)
             im = Image.open(io.BytesIO(base64.b64decode(r.data[0].b64_json))).convert("RGB")
         except Exception as e:  # noqa: BLE001  4:5 の大きさが通らないときは縦長で描いて上下を切る
+            if out_of_credits(e):  # 大きさを変えても描けない。何をすればよいかを知らせて止める
+                raise RuntimeError("画像を作るOpenAIの残高がありません。クレジットを追加すると、作り直せます\n"
+                                   "https://platform.openai.com/settings/organization/billing/") from e
             print(f"    1088x1360 が通らないため 1024x1536 で描きます（{type(e).__name__}: {str(e)[:120]}）")
             for f in refs:
                 f.seek(0)
