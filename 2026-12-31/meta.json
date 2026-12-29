@@ -1,0 +1,78 @@
+{
+ "date": "2026-12-31",
+ "source": {
+  "date": "2026-12-30",
+  "stem": "202611_読書に没頭、目の奥が痛くなりませんか",
+  "title": "お休みの読書、眼の奥が重い？"
+ },
+ "slides": [
+  {
+   "layout": "check",
+   "headline": [
+    "年末年始の休みに",
+    "眼の奥が重くない？"
+   ],
+   "items": [
+    "気づけば数時間読書",
+    "顔を上げると重だるい",
+    "首や肩もこわばる"
+   ],
+   "scene": "A Japanese woman in her 20s-30s with brown hair and a blue cardigan sits on a cozy sofa at home, reading a book under soft lamp light. Outside the window, a quiet winter dusk is visible, suggesting the year-end holidays."
+  },
+  {
+   "layout": "message",
+   "headline": [
+    "近くに集中すると",
+    "眼や体に負担が続く"
+   ],
+   "lead": "その理由は",
+   "message": [
+    "ピント調節を担う",
+    "毛様体筋が働き続けるため"
+   ],
+   "scene": "A soft watercolor close-up of the same woman gently pressing her fingers near her closed eyes, book resting on her lap, with a faint tired expression and warm indoor lighting around her."
+  },
+  {
+   "layout": "numbered",
+   "headline": [
+    "読書中に意識したい",
+    "3つの小さな習慣"
+   ],
+   "items": [
+    [
+     "章の区切りで",
+     "遠くを見る"
+    ],
+    [
+     "クッションで",
+     "姿勢を保つ"
+    ],
+    [
+     "1時間ごとに",
+     "体を動かす"
+    ]
+   ],
+   "scene": "The woman stands up from the sofa, stretching gently with her arms raised, book set aside on a cushion, soft daylight streaming through a nearby window with a small winter plant on the sill."
+  },
+  {
+   "layout": "message",
+   "headline": [
+    "本に向き合う眼に、",
+    "やすらぐ時間を"
+   ],
+   "scene": "The woman sits peacefully with her eyes gently closed, hands softly resting near her temples, calm smile on her face, warm winter sunlight filling the cozy room around her.",
+   "lead": "アイケアLaBo四ツ谷店では、",
+   "message": [
+    "眼まわりや首・肩にアプローチする",
+    "「眼の整体」をご用意しています"
+   ]
+  }
+ ],
+ "tries": [
+  3,
+  1,
+  1,
+  1
+ ],
+ "made_at": "2026-12-29T19:38:44+09:00"
+}
